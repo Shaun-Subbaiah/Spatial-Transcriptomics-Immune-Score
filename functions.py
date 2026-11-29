@@ -2,34 +2,35 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import scanpy as sc
+import squidpy as sq
 from numbers import Real
 from pathlib import Path
 from scipy.spatial import cKDTree
 
-
-# AI was used to set up this directory location info
-DEFAULT_DATA_DIR = (
-    Path(__file__).resolve().parent / "data" / "V1_Human_Lymph_Node"
-)
+# This is the parth to the inbuilt package dataset 
+DEFAULT_DATA_DIR = Path(__file__).resolve().parent / "data" / "V1_Human_Lymph_Node"
 
 
-def load_data(data_dir=DEFAULT_DATA_DIR):
-    """Load the Visium data from a folder.
+def load_data(source):
+    """Load the bundled Visium data or a Visium folder you choose.
 
     Inputs:
-    data_dir : str | pathlib.Path
+    source : str | pathlib.Path
 
     Outputs:
     anndata.AnnData
     """
-    data_path = Path(data_dir).expanduser().resolve()
+    if isinstance(source, str) and source.casefold() == "test":
+        data_path = DEFAULT_DATA_DIR
+    else:
+        data_path = Path(source).expanduser().resolve()
     if not data_path.is_dir():
         raise FileNotFoundError(f"Visium data directory does not exist: {data_path}")
     matrix_path = data_path / "filtered_feature_bc_matrix.h5"
     if not matrix_path.is_file():
         raise FileNotFoundError(f"Visium matrix file does not exist: {matrix_path}")
 
-    adata = sc.read_visium(data_path)
+    adata = sq.read.visium(data_path)
     adata.var_names_make_unique()
     return adata
 
@@ -177,7 +178,7 @@ def plot_marker_genes(adata, genes=("CD3D", "MS4A1", "CD68"), show=True, **kwarg
 
 
 def run_analysis(
-    data_dir=DEFAULT_DATA_DIR,
+    source,
     min_counts=5000,
     max_counts=35000,
     min_cells=10,
@@ -187,7 +188,7 @@ def run_analysis(
     """Load, check, filter, and normalize the data in one go.
 
     Inputs:
-    data_dir : str | pathlib.Path
+    source : str | pathlib.Path
     min_counts : int | None
     max_counts : int | None
     min_cells : int | None
@@ -197,7 +198,7 @@ def run_analysis(
     Outputs:
     anndata.AnnData
     """
-    adata = calculate_qc_metrics(load_data(data_dir))
+    adata = calculate_qc_metrics(load_data(source))
     if show_plots:
         plot_histograms(adata)
     filtered = filter_data(adata, min_counts, max_counts, min_cells)
@@ -413,7 +414,7 @@ def create_immune_dictionary():
     return immune_dictionary
 
 
- def calculate_immune_scores(normalized_data, immune_dictionary):
+def calculate_immune_scores(normalized_data, immune_dictionary):
     """
 
     Calculate immune cell type scores for each spatial spot using 
