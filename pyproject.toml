@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spatial-transcriptomics-immune-score"
+version = "0.1.0"
+description = "Identifying immune cell signatures using spatial transcriptomics"
+readme = "README.md"
+requires-python = ">=3.12"
+
+dependencies = [
+    "scanpy",
+    "pandas",
+    "matplotlib",
+    "seaborn",
+    "numpy",
+    "squidpy",
+    "scipy"
+]
+
+[tool.setuptools]
+py-modules = ["functions", "plotting"]
