@@ -13,11 +13,38 @@ We aim to develop a method for scoring immune signatures that considers both gen
 
 **Selected dataset:** 
 
-## Methodology
+# Package functions
 
-## Visualization and Summary Statistics
+#### Methodology
 
-Four visualization functions were developed in `plotting.py`:
+The following functions were made by Vilasini Gopal in `functions.py` to prepare the spatial transcriptomics data and calculate immune signature scores.
+
+- `filter_data()` 
+
+Performs quality control by calculating gene expression metrics and filtering low-quality spatial spots and genes based on user-defined thresholds. The function validates filtering parameters and works on a copy of the input data to preserve the original dataset.
+
+- `normalize_data()`
+
+Normalizes gene expression counts to a target sum of 10,000 per spatial spot and applies a log transformation. Original expression counts are preserved in the `counts` layer for downstream analysis.
+
+- `create_immune_dictionary()`
+
+Creates a dictionary of marker genes for seven immune cell types: T cells, B cells, macrophages, dendritic cells, NK cells, neutrophils, and plasma cells. The function validates that marker lists are nonempty, contain no duplicates, and include valid gene names.
+
+- `calculate_immune_scores()`
+
+Calculates an immune signature score for each immune cell type at every spatial spot using the normalized expression of its marker genes.
+The score combines average marker expression with marker detection consistency:
+
+**Immune Score = Average Marker Expression × Marker Detection Consistency**
+
+This approach accounts for both the expression level of immune marker genes and the proportion of markers detected at each spot. Scores are stored in the `.obs` table of the returned AnnData object.
+
+Overall, The functions are used sequentially to filter the data, normalize gene expression, define immune marker genes, and calculate immune scores. The resulting scores are used for downstream visualization and spatial analysis, including comparisons with scores that incorporate neighboring spots.
+
+#### Visualization and Summary Statistics
+
+Four visualization functions were developed in `plotting.py`by Aditi Thambala:
 
 - `plot_marker_genes()`: This function creates spatial plots to show the expression of immune marker genes across the tissue.
 - `plot_immune_scores()`: This function creates spatial plots of the immune scores for different immune cell types across the tissue.
@@ -27,6 +54,7 @@ Four visualization functions were developed in `plotting.py`:
 All together, these functions allow us to visualize how incorporating neighboring spots can affect immune scores and their spatial distribution.
 
 ## Results
+
 
 
 ## AI Usage
