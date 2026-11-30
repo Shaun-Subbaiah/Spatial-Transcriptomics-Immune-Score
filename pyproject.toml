@@ -8,7 +8,6 @@ version = "0.1.0"
 description = "Identifying immune cell signatures using spatial transcriptomics"
 readme = "README.md"
 requires-python = ">=3.12"
-
 dependencies = [
     "scanpy",
     "pandas",
@@ -16,8 +15,11 @@ dependencies = [
     "seaborn",
     "numpy",
     "squidpy",
-    "scipy"
+    "scipy",
 ]
 
 [tool.setuptools]
-py-modules = ["functions", "plotting"]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

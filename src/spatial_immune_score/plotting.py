@@ -1,54 +1,27 @@
 import scanpy as sc
-import pandas as pd
-import matplotlib.pyplot as plt
 import seaborn as sns
 
-# Visualization
-def plot_marker_genes(adata, genes):
+
+def plot_marker_genes(adata, genes=("CD3D", "MS4A1", "CD68"), show=True, **kwargs):
+    """Show where the selected marker genes appear across the tissue.
+
+    Inputs:
+    adata : anndata.AnnData
+    genes : tuple[str, ...] | list[str]
+    show : bool
+    kwargs : dict[str, object]
+
+    Outputs:
+    matplotlib.axes.Axes | list[matplotlib.axes.Axes] | None
     """
-    This function creates spatial plots to show the expression of immune marker genes across the tissue.
+    genes = list(genes)
+    if not genes:
+        raise ValueError("At least one marker gene must be provided")
+    missing = [gene for gene in genes if gene not in adata.var_names]
+    if missing:
+        raise KeyError(f"Marker genes not found in adata.var_names: {missing}")
+    return sc.pl.spatial(adata, color=genes, show=show, **kwargs)
 
-    Args:
-        adata: The data set with the normalized gene expression and spatial coordinates.
-        genes: A list of marker genes we want to visualize.
-    Returns:
-        A plot containing the spatial gene expression plots.
-    note: Aditi's function; used AI to generate code
-    """
-    # get the x and y coordinates for each spot
-    x = adata.obsm["spatial"][:, 0]
-    y = adata.obsm["spatial"][:, 1]
-
-    # create a subplot for each gene
-    fig, axs = plt.subplots(1, len(genes), figsize=(5 * len(genes), 5),
-                            squeeze=False)
-
-    # loop through each gene
-    for i in range(len(genes)):
-        gene = genes[i]
-
-        # get expression values for the selected gene
-        expression = adata[:, gene].X.toarray().flatten()
-
-        # plot each spot and color it based on gene expression
-        scatter = axs[0, i].scatter(x, y, c=expression, cmap="viridis")
-
-        # add title and label axes
-        axs[0, i].set_title(gene)
-        axs[0, i].set_xlabel("X Coordinate")
-        axs[0, i].set_ylabel("Y Coordinate")
-
-        # flip the y-axis to match tissue orientation
-        axs[0, i].invert_yaxis()
-
-        # keep the x and y axes at the same scale
-        axs[0, i].set_aspect("equal")
-
-        # add a colorbar to show expression levels
-        fig.colorbar(scatter, ax=axs[0, i])
-
-    # display all plots
-    plt.show()
 
 def plot_immune_scores(adata, cell_types):
     """
@@ -96,6 +69,7 @@ def plot_immune_scores(adata, cell_types):
 
     # display all plots
     plt.show()
+
 
 def compare_spatial_scores(adata, cell_types):
     """
@@ -173,6 +147,7 @@ def compare_spatial_scores(adata, cell_types):
 
     # display all plots
     plt.show()
+
 
 def summarize_results(adata, cell_types):
     """
