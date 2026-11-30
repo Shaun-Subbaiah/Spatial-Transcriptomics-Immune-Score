@@ -1,35 +1,97 @@
-import scanpy as sc
 import seaborn as sns
+import matplotlib.pyplot as plt
+from pathlib import Path
 
+def plot_marker_genes(adata, genes=("CD3D", "MS4A1", "CD68"),
+                      show=True, save=True):
+    """
+    This function creates spatial plots to show the expression of immune marker genes across the tissue.
 
-def plot_marker_genes(adata, genes=("CD3D", "MS4A1", "CD68"), show=True, **kwargs):
-    """Show where the selected marker genes appear across the tissue.
-
-    Inputs:
-    adata : anndata.AnnData
-    genes : tuple[str, ...] | list[str]
-    show : bool
-    kwargs : dict[str, object]
-
-    Outputs:
-    matplotlib.axes.Axes | list[matplotlib.axes.Axes] | None
+    Args:
+        adata: The data set with the normalized gene expression and spatial coordinates.
+        genes: A list of marker genes we want to visualize.
+        show: Whether to display the plots. Defaults to True.
+        save: Whether to save the plots. Defaults to True.
+    Returns:
+        The axes containing the spatial gene expression plots if show is False.
+    note: Aditi's function; used AI to generate code
     """
     genes = list(genes)
+
+    # check that marker genes are provided
     if not genes:
         raise ValueError("At least one marker gene must be provided")
+
+    # check that the marker genes exist in the data set
     missing = [gene for gene in genes if gene not in adata.var_names]
     if missing:
         raise KeyError(f"Marker genes not found in adata.var_names: {missing}")
-    return sc.pl.spatial(adata, color=genes, show=show, **kwargs)
 
+    # get the x and y coordinates for each spot
+    x = adata.obsm["spatial"][:, 0]
+    y = adata.obsm["spatial"][:, 1]
 
-def plot_immune_scores(adata, cell_types):
+    # create a subplot for each gene
+    fig, axs = plt.subplots(1, len(genes),
+                            figsize=(5 * len(genes), 5),
+                            squeeze=False)
+
+    # loop through each gene
+    for i in range(len(genes)):
+        gene = genes[i]
+
+        # get expression values for the selected gene
+        expression = adata[:, gene].X
+
+        # convert sparse matrix to array if needed
+        if hasattr(expression, "toarray"):
+            expression = expression.toarray()
+
+        expression = expression.flatten()
+
+        # plot each spot and color it based on gene expression
+        scatter = axs[0, i].scatter(x, y, c=expression, cmap="viridis")
+
+        # add title and label axes
+        axs[0, i].set_title(gene)
+        axs[0, i].set_xlabel("X Coordinate")
+        axs[0, i].set_ylabel("Y Coordinate")
+
+        # flip the y-axis to match tissue orientation
+        axs[0, i].invert_yaxis()
+
+        # keep the x and y axes at the same scale
+        axs[0, i].set_aspect("equal")
+
+        # add a colorbar to show expression levels
+        fig.colorbar(scatter, ax=axs[0, i])
+
+    # adjust spacing between plots
+    fig.tight_layout()
+
+    # save the plots
+    if save:
+        output_dir = Path("results")
+        output_dir.mkdir(exist_ok=True)
+        fig.savefig(output_dir / "marker_genes.png",
+                    dpi=300, bbox_inches="tight")
+
+    # display all plots
+    if show:
+        plt.show()
+        return None
+
+    return list(axs[0])
+
+def plot_immune_scores(adata, cell_types, show=True, save=True):
     """
     This function creates spatial plots of the immune scores for different immune cell types across the tissue.
 
     Args:
         adata: The data set with the immune scores and spatial coordinates.
         cell_types: A list of immune cell scores to visualize.
+        show: Whether to display the plots. Defaults to True.
+        save: Whether to save the plots. Defaults to True.
     Returns:
         A spatial plot of immune scores for each cell type.
     note: Aditi's function; used AI to generate code
@@ -67,17 +129,31 @@ def plot_immune_scores(adata, cell_types):
         # add a colorbar to show immune scores
         fig.colorbar(scatter, ax=axs[0, i])
 
+    # adjust spacing between plots
+    fig.tight_layout()
+
+    # save the plots
+    if save:
+        output_dir = Path("results")
+        output_dir.mkdir(exist_ok=True)
+        fig.savefig(output_dir / "immune_scores.png",
+                    dpi=300, bbox_inches="tight")
+
     # display all plots
-    plt.show()
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
 
-
-def compare_spatial_scores(adata, cell_types):
+def compare_spatial_scores(adata, cell_types, show=True, save=True):
     """
     This function compares the original immune scores and the immune scores that take into account neighboring spots.
 
     Args:
         adata: The data set with the immune scores and spatial coordinates.
         cell_types: A list of immune cell types to visualize.
+        show: Whether to display the plots. Defaults to True.
+        save: Whether to save the plots. Defaults to True.
     Returns:
             Spatial plots comparing the original and combined immune scores for each cell type.
     note: Aditi's function; written by Aditi, but used previous plot_immune_scores() as basis
@@ -88,8 +164,8 @@ def compare_spatial_scores(adata, cell_types):
 
     # create two subplots for each immune cell type
     fig, axs = plt.subplots(2, len(cell_types),
-                                figsize=(5 * len(cell_types), 5),
-                                squeeze=False)
+                            figsize=(5 * len(cell_types), 10),
+                            squeeze=False)
 
     # loop through each immune cell type
     for i in range(len(cell_types)):
@@ -144,18 +220,31 @@ def compare_spatial_scores(adata, cell_types):
         # add colorbars to show immune scores
         fig.colorbar(scatter1, ax=axs[0, i])
         fig.colorbar(scatter2, ax=axs[1, i])
+    # adjust spacing between plots
+    fig.tight_layout()
+
+    # save the plots
+    if save:
+        output_dir = Path("results")
+        output_dir.mkdir(exist_ok=True)
+        fig.savefig(output_dir / "spatial_score_comparison.png",
+                    dpi=300, bbox_inches="tight")
 
     # display all plots
-    plt.show()
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
 
-
-def summarize_results(adata, cell_types):
+def summarize_results(adata, cell_types, show=True, save=True):
     """
     This function calculates summary statistics and visualizes the distribution of the original and combined immune scores for each immune cell type.
 
     Args:
         adata: The data set with the original and combined immune scores.
         cell_types: A list of immune cell scores to visualize.
+        show: Whether to display the plots. Defaults to True.
+        save: Whether to save the plots and summary statistics. Defaults to True.
     Returns:
         The summary statistics for each immune cell type, and displays histograms and boxplots showing the distribution of the original and combined immune scores for each cell type.
     note: Aditi's function; written by Aditi
@@ -181,7 +270,7 @@ def summarize_results(adata, cell_types):
 
     # create two histograms for each immune cell type
     fig, axs = plt.subplots(2, len(cell_types),
-                            figsize=(5 * len(cell_types), 5),
+                            figsize=(5 * len(cell_types), 10),
                             squeeze=False)
 
     # loop through each immune cell tyope
@@ -218,11 +307,24 @@ def summarize_results(adata, cell_types):
         axs[1, i].set_xlabel("Immune Score")
         axs[1, i].set_ylabel("Number of Spots")
 
+    # adjust spacing between histograms
+    fig.tight_layout()
+
+    # save the histograms
+    if save:
+        output_dir = Path("results")
+        output_dir.mkdir(exist_ok=True)
+        fig.savefig(output_dir / "score_histograms.png",
+                    dpi=300, bbox_inches="tight")
+
     # display the histograms
-    plt.show()
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
 
     # create boxplots comparing the immune scores
-    plt.figure(figsize=(5 * len(cell_types), 5))
+    fig2 = plt.figure(figsize=(5 * len(cell_types), 5))
     sns.boxplot(data=scores)
 
     # add title and label axes
@@ -230,7 +332,23 @@ def summarize_results(adata, cell_types):
     plt.xlabel("Immune Score Type")
     plt.ylabel("Immune Score")
 
+    # rotate labels so they do not overlap
+    plt.xticks(rotation=45, ha="right")
+
+    # adjust spacing between plots
+    fig2.tight_layout()
+
+    # save the boxplot and summary statistics
+    if save:
+        fig2.savefig(output_dir / "score_boxplots.png",
+                     dpi=300, bbox_inches="tight")
+
+        statistics.to_csv(output_dir / "summary_statistics.csv")
+
     # display the boxplot
-    plt.show()
+    if show:
+        plt.show()
+    else:
+        plt.close(fig2)
 
     return statistics
