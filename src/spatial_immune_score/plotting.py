@@ -1,5 +1,6 @@
 import seaborn as sns
 import matplotlib.pyplot as plt
+import numpy as np
 from pathlib import Path
 
 def plot_marker_genes(adata, genes=("CD3D", "MS4A1", "CD68"),
@@ -281,21 +282,27 @@ def summarize_results(adata, cell_types, show=True, save=True):
         original = adata.obs[cell_type + "_score"]
         combined = adata.obs[cell_type + "_combined_score"]
 
-        # get the minimum and maximum original scores
-        original_min = original.min()
-        original_max = original.max()
+        # Ignore missing and non-finite values when choosing a shared range.
+        original_values = original.to_numpy(dtype=float)
+        combined_values = combined.to_numpy(dtype=float)
+        original_values = original_values[np.isfinite(original_values)]
+        combined_values = combined_values[np.isfinite(combined_values)]
+        finite_values = np.concatenate((original_values, combined_values))
 
-        # get the minimum and maximum combined scores
-        combined_min = combined.min()
-        combined_max = combined.max()
+        if finite_values.size == 0:
+            for ax in (axs[0, i], axs[1, i]):
+                ax.text(0.5, 0.5, "No finite scores", ha="center", va="center")
+                ax.set_yticks([])
+        else:
+            min_score = finite_values.min()
+            max_score = finite_values.max()
+            if min_score == max_score:
+                min_score -= 0.5
+                max_score += 0.5
 
-        # get the overall minimum and maximum scores
-        min_score = min(original_min, combined_min)
-        max_score = max(original_max, combined_max)
-
-        # create histograms using the same range of scores
-        axs[0, i].hist(original, bins=30, range=(min_score, max_score))
-        axs[1, i].hist(combined, bins=30, range=(min_score, max_score))
+            # Use the same score range for both histograms.
+            axs[0, i].hist(original_values, bins=30, range=(min_score, max_score))
+            axs[1, i].hist(combined_values, bins=30, range=(min_score, max_score))
 
         # add title and label axes for original scores
         axs[0, i].set_title(cell_type + " Original Score")
