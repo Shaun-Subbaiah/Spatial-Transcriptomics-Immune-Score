@@ -352,3 +352,84 @@ def summarize_results(adata, cell_types, show=True, save=True):
         plt.close(fig2)
 
     return statistics
+
+def plot_immune_heatmap(adata, cell_types, show=True, save=True):
+    """
+    This function creates heatmaps comparing the original and
+    combined immune scores across spatial spots.
+
+    Args:
+        adata: The data set with the original and combined immune scores.
+        cell_types: A list of immune cell types to visualize.
+        show: Whether to display the plots. Defaults to True.
+        save: Whether to save the plots. Defaults to True.
+    Returns:
+        Heatmaps comparing the original and combinded immune scores for each spatial spot.
+
+    note: Aditi's function; used AI to generate code
+    """
+
+    # create lists of immune score column names
+    original_cols = []
+    combined_cols = []
+
+    # loop through each immune cell type
+    for cell_type in cell_types:
+        original_cols.append(cell_type + "_score")
+        combined_cols.append(cell_type + "_combined_score")
+
+    # get the original and combined immune scores
+    original = adata.obs[original_cols]
+    combined = adata.obs[combined_cols]
+
+    # get the overall minimum and maximum scores
+    min_score = min(original.min().min(), combined.min().min())
+    max_score = max(original.max().max(), combined.max().max())
+
+    # create two subplots
+    fig, axs = plt.subplots(1, 2, figsize=(16, 10))
+
+    # create heatmap of original immune scores
+    sns.heatmap(original,
+                ax=axs[0],
+                cmap="viridis",
+                vmin=min_score,
+                vmax=max_score,
+                xticklabels=cell_types,
+                yticklabels=False,
+                cbar_kws={"label": "Immune Score"})
+
+    # create heatmap of combined immune scores
+    sns.heatmap(combined,
+                ax=axs[1],
+                cmap="viridis",
+                vmin=min_score,
+                vmax=max_score,
+                xticklabels=cell_types,
+                yticklabels=False,
+                cbar_kws={"label": "Immune Score"})
+
+    # add titles and label axes
+    axs[0].set_title("Original Immune Scores")
+    axs[1].set_title("Combined Immune Scores")
+
+    for ax in axs:
+        ax.set_xlabel("Immune Cell Types")
+        ax.set_ylabel("Spatial Spots")
+        ax.tick_params(axis="x", labelrotation=45)
+
+    # adjust spacing between plots
+    fig.tight_layout()
+
+    # save the heatmaps
+    if save:
+        output_dir = Path("results")
+        output_dir.mkdir(exist_ok=True)
+        fig.savefig(output_dir / "immune_heatmaps.png",
+                    dpi=300, bbox_inches="tight")
+
+    # display the heatmaps
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
