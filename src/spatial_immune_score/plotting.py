@@ -330,17 +330,24 @@ def summarize_results(adata, cell_types, show=True, save=True):
     else:
         plt.close(fig)
 
-    # create boxplots comparing the immune scores
-    fig2 = plt.figure(figsize=(5 * len(cell_types), 5))
-    sns.boxplot(data=scores)
+    # Plot only columns with finite values; seaborn cannot draw an all-missing boxplot.
+    finite_scores = scores.where(np.isfinite(scores)).dropna(axis=1, how="all")
+    fig2, ax = plt.subplots(figsize=(5 * len(cell_types), 5))
+    if finite_scores.shape[1] > 0:
+        sns.boxplot(data=finite_scores, ax=ax)
+    else:
+        ax.text(0.5, 0.5, "No finite scores", ha="center", va="center")
+        ax.set_xticks([])
 
     # add title and label axes
-    plt.title("Distribution of Original and Combined Immune Scores")
-    plt.xlabel("Immune Score Type")
-    plt.ylabel("Immune Score")
+    ax.set_title("Distribution of Original and Combined Immune Scores")
+    ax.set_xlabel("Immune Score Type")
+    ax.set_ylabel("Immune Score")
 
     # rotate labels so they do not overlap
-    plt.xticks(rotation=45, ha="right")
+    ax.tick_params(axis="x", labelrotation=45)
+    for label in ax.get_xticklabels():
+        label.set_horizontalalignment("right")
 
     # adjust spacing between plots
     fig2.tight_layout()
