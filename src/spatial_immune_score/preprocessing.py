@@ -11,6 +11,8 @@ def calculate_qc_metrics(adata):
 
     Outputs:
     anndata.AnnData
+
+    note: Yufei's function
     """
     result = adata.copy()
     result.var["mt"] = result.var_names.str.startswith("MT-")
@@ -28,6 +30,8 @@ def plot_histograms(adata, bins=40, show=True):
 
     Outputs:
     matplotlib.figure.Figure
+
+    note: Yufei's function
     """
     required = ("total_counts", "n_genes_by_counts")
     missing = [column for column in required if column not in adata.obs]
