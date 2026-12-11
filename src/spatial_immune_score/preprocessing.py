@@ -62,6 +62,8 @@ def filter_data(adata, min_counts=5000, max_counts=35000, min_cells=10):
 
     Outputs:
     anndata.AnnData
+
+    note: Vilasini's function
     """
 
     # Validate filtering thresholds
@@ -117,6 +119,8 @@ def normalize_data(adata, target_sum=1e4):
 
     Outputs:
     anndata.AnnData
+
+    note: Vilasini's function
     """
     if target_sum is not None and target_sum <= 0:
         raise ValueError("target_sum must be positive or None")
@@ -147,6 +151,8 @@ def run_analysis(
 
     Outputs:
     anndata.AnnData
+
+    note: Yufei's function
     """
     adata = calculate_qc_metrics(load_data(source))
     if show_plots:
@@ -159,5 +165,7 @@ def run_analysis(
 
 
 def preprocess_data():
-    """Run preprocessing on the bundled example, including QC plots."""
+    """Run preprocessing on the bundled example, including QC plots.
+    note: Yufei's function
+    """
     return run_analysis("test", show_plots=True)
