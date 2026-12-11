@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
 
-
+# Written by: Shaun
 def find_neighbors(
     adata,
     radius,
@@ -78,7 +78,7 @@ def find_neighbors(
         return neighbors, neighbor_distances
     return neighbors
 
-
+# Written by: Shaun
 def _tricube_distance_weight(distance, radius):
     """Give closer neighbors more weight, tapering smoothly to zero at radius."""
     if radius <= 0 or distance >= radius:
@@ -86,7 +86,7 @@ def _tricube_distance_weight(distance, radius):
     relative_distance = distance / radius
     return (1.0 - relative_distance ** 3) ** 3
 
-
+# Written by: Shaun
 def calculate_neighbor_scores(
     adata,
     neighbors,
@@ -190,7 +190,7 @@ def calculate_neighbor_scores(
         return neighbor_scores, flags, counts, diagnostics
     return neighbor_scores
 
-
+# Written by: Shaun
 def _identify_score_outliers(
     adata,
     neighbors,
@@ -301,7 +301,7 @@ def _identify_score_outliers(
 
     return outlier_flag, outlier_count, diagnostics
 
-
+# Written by: Shaun
 def calculate_spot_scores(
     adata,
     immune_score_key,

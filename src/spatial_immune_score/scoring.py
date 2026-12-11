@@ -41,7 +41,7 @@ def create_immune_dictionary():
         
     return immune_dictionary
 
-
+# Written by: Shaun
 def _standardize_scores(scores):
     """Standardize finite scores while preserving missing values."""
     standardized = np.full(scores.shape, np.nan, dtype=float)
@@ -57,7 +57,7 @@ def _standardize_scores(scores):
 
     return standardized
 
-
+# Written by: Shaun
 def _score_marker_outliers(expression, threshold=3.5):
     """Flag at most one extreme marker value per spot, conservatively."""
     outlier_mask = np.zeros(expression.shape, dtype=bool)
@@ -95,7 +95,7 @@ def _score_marker_outliers(expression, threshold=3.5):
 
     return outlier_mask
 
-
+# Written by: Shaun
 def _marker_confidence(expression):
     """Score how sensitive each spot's marker mean is to one marker."""
     confidence = np.zeros(expression.shape[0], dtype=float)

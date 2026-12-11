@@ -4,7 +4,7 @@ import scanpy as sc
 # The bundled sample is kept in the repository's top-level data directory.
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / 'data' / 'V1_Human_Lymph_Node'
 
-
+# Written together during a meeting
 def load_data(source):
     """Load the bundled Visium data or a Visium folder you choose.
 
