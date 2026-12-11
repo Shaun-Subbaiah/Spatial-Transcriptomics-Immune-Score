@@ -13,6 +13,8 @@ def load_data(source):
 
     Outputs:
     anndata.AnnData
+
+    note: Yufei Ma's function, edited by other group members
     """
     if isinstance(source, str) and source.casefold() == "test":
         data_path = DEFAULT_DATA_DIR
