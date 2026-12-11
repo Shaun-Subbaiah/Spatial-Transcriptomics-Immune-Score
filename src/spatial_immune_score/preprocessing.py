@@ -14,7 +14,7 @@ def calculate_qc_metrics(adata):
     """
     result = adata.copy()
     result.var["mt"] = result.var_names.str.startswith("MT-")
-    sc.pp.calculate_qc_metrics(result, qc_vars=["mt"], inplace=True)
+    sc.pp.calculate_qc_metrics(result, qc_vars=["mt"], percent_top=None, inplace=True)
     return result
 
 

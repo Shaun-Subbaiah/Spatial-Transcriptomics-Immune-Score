@@ -173,7 +173,9 @@ def compare_spatial_scores(adata, cell_types, show=True, save=True):
         cell_type = cell_types[i]
 
         # get the original and combined immune scores
-        original = adata.obs[cell_type + "_score"]
+        raw_key = cell_type + "_raw_score"
+        original_key = raw_key if raw_key in adata.obs else cell_type + "_score"
+        original = adata.obs[original_key]
         combined = adata.obs[cell_type + "_combined_score"]
 
         # get the minimum score for each type of immune score
@@ -257,7 +259,8 @@ def summarize_results(adata, cell_types, show=True, save=True):
     for cell_type in cell_types:
 
         # get original and combined immune scores
-        original_col = cell_type + "_score"
+        raw_key = cell_type + "_raw_score"
+        original_col = raw_key if raw_key in adata.obs else cell_type + "_score"
         combined_col = cell_type + "_combined_score"
 
         cols.append(original_col)
@@ -267,6 +270,8 @@ def summarize_results(adata, cell_types, show=True, save=True):
     scores = adata.obs[cols]
 
     # calculate summary statistics
+    # Use the same finite observations in statistics and plots.
+    scores = scores.where(np.isfinite(scores))
     statistics = scores.describe()
 
     # create two histograms for each immune cell type
@@ -279,7 +284,9 @@ def summarize_results(adata, cell_types, show=True, save=True):
         cell_type = cell_types[i]
 
         # get original and combined immune scores
-        original = adata.obs[cell_type + "_score"]
+        raw_key = cell_type + "_raw_score"
+        original_key = raw_key if raw_key in adata.obs else cell_type + "_score"
+        original = adata.obs[original_key]
         combined = adata.obs[cell_type + "_combined_score"]
 
         # Ignore missing and non-finite values when choosing a shared range.
@@ -389,7 +396,9 @@ def plot_immune_heatmap(adata, cell_types, show=True, save=True):
 
     # loop through each immune cell type
     for cell_type in cell_types:
-        original_cols.append(cell_type + "_score")
+        raw_key = cell_type + "_raw_score"
+        original_key = raw_key if raw_key in adata.obs else cell_type + "_score"
+        original_cols.append(original_key)
         combined_cols.append(cell_type + "_combined_score")
 
     # get the original and combined immune scores
