@@ -44,6 +44,12 @@ Labels mitochondrial genes and adds quality control measurements to a copy of th
 
 Plots total counts and detected genes per spot from QC metrics. Users can choose different proprocessing controls for parameters in filtering and normalization based on the histograms generated from the data provided.
 
+- `run_analysis()`
+Executes the preprocessing pipeline by loading the dataset, calculating QC metrics, generating histograms, filtering low quality spots and genes, and normalizing the data. It allows users to customize filtering thresholds.
+
+- `preprocess_data()`
+Provides a convenient entry point to run the preprocessing pipeline by calling run_analysis() with default parameters.
+
 The following functions were made by Vilasini Gopal in `preprocessing.py` and `scoring.py` to prepare the spatial transcriptomics data and calculate immune signature scores.
 
 - `filter_data()` 
