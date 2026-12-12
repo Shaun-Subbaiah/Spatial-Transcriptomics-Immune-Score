@@ -1,124 +1,139 @@
 # Spatial Transcriptomics Immune Signature Analysis
 
-A Python based project that identify, analyze, and calculate scores for immune cell signatures in diseased tissues using Visium spatial transcriptomics data.
+A Python package for scoring immune marker gene expression in 10x Genomics Visium data and examining how those scores vary across neighboring tissue spots. It returns an AnnData object with per-spot signature, neighbor, and combined scores. These are expression-based signatures, not estimates of immune cell counts or cell identity.
 
-## About the Project
+## Installation
 
-The goal of this project is to analyze spatial transcriptomics datasets to identify immune related gene expression patterns and their spatial distribution within tissues.
-We aim to develop a method for scoring immune signatures that calculates immune cell signatures considering both gene expression and the spatial relationships between neighboring spots. For each spot, it calculates scores of different immune cell types from marker genes and combines the score with scores of neighboring spots. The scores reflect marker gene expression.
+Python 3.12 or newer is required. From a checkout of this repository, install the package and its dependencies with:
 
-## Datasets
+```bash
+python -m pip install -e .
+```
 
-Two publicly available human spatial transcriptomics datasets from 10x Genomics were used to evaluate the package.
+## Quick start
 
-- **Human Lymph Node:** Used as the primary dataset to develop and evaluate the immune signature scoring and spatial analysis methods.
-- **Human Invasive Ductal Carcinoma:** Used as an independent dataset to demonstrate the applicability of the package to diseased tissue and investigate immune signature patterns within the tumor microenvironment.
+The repository includes a human lymph node Visium sample. Run the complete workflow and inspect one signature:
 
-Both datasets were generated using the 10x Genomics Visium Spatial Gene Expression platform.
+```python
+from spatial_immune_score import run_pipeline, compare_spatial_scores
 
-**Loading and Pipeline:**
-- `run_pipeline(source, radius, ...)`
+adata = run_pipeline(source="test", radius=200)
 
-Runs preprocessing, signature scoring, neighbor finding, and score combinations for cell types and returns Anndata
+print(adata.obs[[
+    "T_cells_score",
+    "T_cells_neighbor_score",
+    "T_cells_combined_score",
+]].head())
 
-The following functions were made by Yufei Ma in `data.py` and `preprocessing.py` to load the data into Anndata using Scanpy, to calculate quality control metrics, and to visualize raw dataset with these metrics to prepare for preprocessing.
+compare_spatial_scores(adata, ["T_cells"], show=False, save=True)
+```
 
-- `load_data()`
+The plot is saved in `results/spatial_score_comparison.png`. The radius of 200 is an example for running the bundled dataset, not a validated setting for other tissues. Choose a radius using the scale of your coordinates and the neighborhoods you intend to study.
 
-Loads the sample ("test") or a Visium folder with unique gene names
+## Datasets and input data
 
-**Preprocessing:**
+Two publicly available human spatial transcriptomics datasets from 10x Genomics were used to evaluate the package:
 
-- `calculate_qc_metrics(adata)`
+- **Human Lymph Node:** The primary dataset used to develop and evaluate the signature scoring and spatial analysis methods. It is included in this repository and can be selected with `source="test"` when working from the checkout.
+- **Human Invasive Ductal Carcinoma:** An independent example used to examine immune signature patterns in a tumor microenvironment. See [Example results](#results) for its analysis and figures.
 
-Labels mitochondrial genes and adds quality control measurements to a copy of the data
+Both datasets were generated using the 10x Genomics Visium Spatial Gene Expression platform. To analyze another sample, pass the path to its Visium directory as `source`. The directory must contain `filtered_feature_bc_matrix.h5` and a `spatial` directory with the associated spatial files:
 
-- `plot_histograms(adata, bins=40, show=True)`
+```text
+sample_directory/
+├── filtered_feature_bc_matrix.h5
+└── spatial/
+    └── ... Visium spatial files ...
+```
 
-Plots total counts and detected genes per spot from QC metrics. Users can choose different proprocessing controls for parameters in filtering and normalization based on the histograms generated from the data provided.
+## Using the package
 
-- `run_analysis()`
-Executes the preprocessing pipeline by loading the dataset, calculating QC metrics, generating histograms, filtering low quality spots and genes, and normalizing the data. It allows users to customize filtering thresholds.
+The usual sequence is to load and preprocess the data, score marker signatures, find nearby spots, calculate neighbor scores, and combine each spot's own and neighbor scores. `run_pipeline()` performs those steps with the built-in marker dictionary. All functions below are also importable directly from `spatial_immune_score` for a step-by-step workflow.
 
-- `preprocess_data()`
-Provides a convenient entry point to run the preprocessing pipeline by calling run_analysis() with default parameters.
+### Complete pipeline
 
-The following functions were made by Vilasini Gopal in `preprocessing.py` and `scoring.py` to prepare the spatial transcriptomics data and calculate immune signature scores.
+`run_pipeline(source, radius, min_counts=5000, max_counts=35000, min_cells=10, target_sum=1e4, neighbor_weight=0.5, standardize=False, min_marker_coverage=0.5, outlier_mode="lenient")` returns an AnnData object with signature, neighbor, and combined scores for the seven built-in immune signatures. `source` is a Visium folder or `"test"`; `radius` is measured in the units of `adata.obsm["spatial"]`. The filtering and normalization parameters control preprocessing. `neighbor_weight` sets the contribution of the neighborhood score from 0 to 1. `outlier_mode` controls how flagged marker values and spatial score outliers are handled.
 
-- `filter_data()`
+The pipeline uses the built-in signatures. To use your own marker dictionary, call `run_analysis()` and `calculate_immune_signature_scores()` directly, then use the spatial functions below for each signature.
 
-Performs quality control by calculating gene expression metrics and filtering low-quality spatial spots and genes based on user-defined thresholds. The function validates the filtering parameters and works on a copy of the input data to preserve the original dataset.
+### Loading and preprocessing
 
-- `normalize_data()`
+| Function | What it does and returns |
+| --- | --- |
+| `load_data(source)` | Loads `"test"` or a Visium directory into AnnData and makes gene names unique. |
+| `calculate_qc_metrics(adata)` | Returns a copy with mitochondrial gene labels and per-spot QC measurements. |
+| `plot_histograms(adata, bins=40, show=True)` | Plots total counts and detected genes per spot from QC measurements; returns a Matplotlib figure. |
+| `filter_data(adata, min_counts=5000, max_counts=35000, min_cells=10)` | Returns a copy filtered by spot count thresholds and the minimum number of spots expressing each gene. Set a threshold to `None` to skip that filter. |
+| `normalize_data(adata, target_sum=1e4)` | Returns a copy with counts scaled per spot and log1p-transformed. Original counts are preserved in `adata.layers["counts"]`. |
+| `run_analysis(source, min_counts=5000, max_counts=35000, min_cells=10, target_sum=1e4, show_plots=True)` | Runs loading, QC, filtering, and normalization; optionally shows QC histograms before and after filtering. Returns AnnData. |
+| `preprocess_data()` | Runs `run_analysis("test", show_plots=True)` with default thresholds on the bundled sample. Returns AnnData. |
 
-Normalizes gene expression counts to a target sum of 10,000 per spatial spot and applies a log transformation. Original expression counts are preserved in the `counts` layer for downstream analysis.
+### Immune signature scoring
 
-**Immune Scoring:**
+`create_immune_dictionary()` returns the built-in marker sets for T cells, B cells, macrophages, dendritic cells, NK cells, neutrophils, and plasma cells. You can also pass a dictionary of your own nonempty marker lists to the scoring function.
 
-- `create_immune_dictionary()`
+`calculate_immune_signature_scores(normalized_data, immune_dictionary, standardize=False, min_marker_coverage=0.5, outlier_mode="lenient")` returns a copy of AnnData with one score per signature and spot. It uses the available markers for each signature and leaves scores as `NaN` when too few requested markers are present. For example, with the default 0.5 coverage threshold, a six-marker signature needs at least three markers in the dataset.
 
-Creates a dictionary of marker genes for seven immune cell types: T cells, B cells, macrophages, dendritic cells, NK cells, neutrophils, and plasma cells. The function validates that marker lists are nonempty, contain no duplicates, and include valid gene names.
+The function also records each spot's marker detection fraction, its unfiltered mean, and a marker-confidence value. In `"strict"` mode, a flagged extreme marker is excluded from that spot's score; in `"lenient"` mode, it remains in the score. Set `standardize=True` to add a separate z-score column for each signature. The [output guide](#reading-the-output) names the resulting columns and metadata.
 
-- `calculate_immune_signature_scores(normalized_data, immune_dictionary, standardize=False, min_marker_coverage=0.5)`
+### Spatial analysis
 
-This function turns marker gene expression into one score per immune cell type for every spatial spot. Each cell type is described by a list of marker genes, and its score at a spot is the average normalized expression of those markers at that spot. A spot where the markers are strongly expressed gets a high score, and a spot where they are absent gets a score of zero.
+| Function | What it does and returns |
+| --- | --- |
+| `find_neighbors(adata, radius, spatial_key="spatial", include_self=False, return_distances=False)` | Finds spots within the radius, nearest first. Returns a mapping from spot name to neighbor names; with `return_distances=True`, also returns a matching distance mapping. |
+| `calculate_neighbor_scores(adata, neighbors, immune_score_key, neighbor_distances=None, radius=None, outlier_mode="lenient", marker_confidence_key=None, return_diagnostics=False)` | Returns a pandas Series of neighbor scores. It ignores missing scores and applies outlier decisions; optional marker confidence and distances adjust the weights. Supply distances and radius together. With `return_diagnostics=True`, it also returns outlier flags, flagged-neighbor counts, and per-spot decisions. |
+| `calculate_spot_scores(adata, immune_score_key, neighbor_score_key="neighbor_score", neighbor_weight=0.5, output_key="combined_immune_score")` | Returns a copy of AnnData with the weighted combination in `output_key`. If a spot has no usable neighbor score, its own score is retained. |
 
-The function begins by checking its inputs. The data must be an AnnData object, `min_marker_coverage` must be a number between 0 and 1, and `standardize` must be `True` or `False`. It then works through the dictionary one cell type at a time. For each cell type, it first checks which of the requested markers exist in the dataset. Markers that are not found are recorded and left out of the calculation, since a gene missing from the dataset cannot be measured.
+The pipeline stores the neighbor and combined results for each signature automatically. When calling these functions yourself, add the neighbor-score Series to `adata.obs` before calling `calculate_spot_scores()`.
 
-Next, it computes coverage, which is the number of markers present divided by the number requested. If coverage is at least `min_marker_coverage`, the score is calculated. Otherwise the score is left as NaN. For example, with the default threshold of 0.5, a cell type with six markers is scored if at least three are present, and is left unscored if only two are. This keeps a cell type from being scored on too little information.
+### Visualization and summary statistics
 
-When a cell type is scored, the score at each spot is the mean of the normalized expression values of its present markers. These values come from `normalize_data()`, which gives each gene the natural log of 1 plus its share of the spot's total counts, scaled to 10,000. Each present marker contributes equally to the average.
+These functions use score columns in `adata.obs` and spatial coordinates in `adata.obsm["spatial"]`. They accept `show` and `save` arguments, both `True` by default; saved outputs go to `results/`.
 
-The function also calculates a detection fraction for each spot. This is the share of the present markers with expression greater than 0 at that spot. Since normalization keeps zeros as zeros, a marker is detected at a spot exactly when its raw count there is above zero. The detection fraction shows how broadly the signature is present across its markers, which helps you judge whether a high score comes from one marker or many. It is stored for reference and does not change the score.
+| Function | What it produces |
+| --- | --- |
+| `plot_marker_genes(adata, genes=("CD3D", "MS4A1", "CD68"), show=True, save=True)` | Spatial expression plots for the selected genes. Returns the plot axes when `show=False`. |
+| `plot_immune_scores(adata, cell_types, show=True, save=True)` | A spatial plot of each selected signature score. |
+| `compare_spatial_scores(adata, cell_types, show=True, save=True)` | Side-by-side spatial plots of original and combined scores for each selected signature. |
+| `summarize_results(adata, cell_types, show=True, save=True)` | Histograms, a boxplot, and a returned table of summary statistics. Saves the statistics as CSV when `save=True`. |
+| `plot_immune_heatmap(adata, cell_types, show=True, save=True)` | Heatmaps of original and combined scores across spots and signatures. |
 
-If `standardize=True`, the function also adds a z-scored version of the score. For each cell type, it subtracts the mean score across all spots and divides by the standard deviation across all spots. If every spot has the same score, the standardized values are set to 0. Missing values stay missing, and the standardized score is only added as an extra column. It does not replace the original score.
+`cell_types` is a list of signature names such as `["T_cells", "B_cells"]`, not the names of their score columns. The comparison and summary functions use `<cell_type>_raw_score` as the original score when it is available, otherwise `<cell_type>_score`.
 
-For each cell type, the function adds these columns to `adata.obs`: `<cell_type>_score` holds the immune signature score, which is NaN when coverage is too low. `<cell_type>_detection_fraction` holds the fraction of present markers detected at each spot. `<cell_type>_standardized_score` holds the z-scored score and is only added when `standardize=True`.
+## Reading the output
 
-Coverage details for each cell type, including the requested markers, the present markers, the missing markers, the coverage value, and the status (`scored` or `insufficient_marker_coverage`), are stored in `adata.uns["immune_signature_scores"]`. This lets you check after the run which markers were used and why a cell type was not scored.
+`run_pipeline()` returns AnnData. For each signature, such as `T_cells`, these columns are in `adata.obs`:
 
-**Spatial Analysis**
-The following functions are to consider the spatial relationship of neighbording cells by including neighbor scores in calculation. The following functions are made by Shaun Subbaiah.
+| Column | Meaning |
+| --- | --- |
+| `<cell_type>_raw_score` | Mean expression of available markers before any strict marker exclusion. |
+| `<cell_type>_score` | Signature score used for spatial scoring; `NaN` when marker coverage is insufficient. |
+| `<cell_type>_detection_fraction` | Fraction of available markers detected at the spot. This is reported separately and does not change the signature score. |
+| `<cell_type>_marker_confidence` | Confidence based on how much the marker mean changes when one marker is removed. |
+| `<cell_type>_standardized_score` | Optional z-score across spots, added only with `standardize=True`. |
+| `<cell_type>_neighbor_score` | Weighted score from usable neighboring spots. |
+| `<cell_type>_neighbor_outlier` | Whether the spot was flagged as an outlier candidate in a neighborhood. |
+| `<cell_type>_neighbor_outlier_count` | Number of flagged neighbors considered around that spot. |
+| `<cell_type>_combined_score` | Weighted blend of the spot's score and its neighbor score. |
 
-This approach accounts for both the expression level of immune marker genes and the proportion of markers detected at each spot. Scores are stored in the `.obs` table of the returned AnnData object.
+`adata.uns["immune_signature_scores"]` records requested, present, and missing markers, coverage, and marker outliers. `adata.uns["spatial_neighbors"]` and `adata.uns["spatial_neighbor_distances"]` hold the neighborhood maps. `adata.uns["spatial_neighbor_weighting"]` records the distance-weighting method and radius, and `adata.uns["outlier_diagnostics"]` records spatial outlier decisions.
 
-Overall, The functions are used sequentially to filter the data, normalize gene expression, define immune marker genes, and calculate immune scores. The resulting scores are used for downstream visualization and spatial analysis, including comparisons with scores that incorporate neighboring spots.
+## Methodology and interpretation
 
-- `find_neighbors(adata, radius, spatial, key="spatial", include_self=False)`
-Finds the spots within "radius" of each spot in the order of nearest first, which returns a dictionary of spot name to neighbor names.
+After filtering, each spot's counts are scaled to a target total (10,000 by default) and transformed with `log1p`. A signature score is the mean of the available marker values for that spot. Marker coverage is the fraction of requested markers found in the dataset; scores stay missing when coverage is below `min_marker_coverage`. Detection fraction is the fraction of available markers with expression above zero at the spot and is stored as a separate diagnostic.
 
-- `calculate_neighbor_scores(adata, neighbors, immune_score_key)`
-Averages the scores of each spot's neighbors, ignoring missing values and returns a pandas.Series.
+The scoring step flags at most one extreme marker per spot when enough markers are available. Strict mode leaves that marker out of the mean; lenient mode keeps it. For neighbor scoring, the pipeline checks whether unusual neighbor scores have spatial support. Strict mode can exclude an unsupported outlier; lenient mode can downweight it. Lenient mode also uses marker confidence, and closer neighbors receive more weight through a tricube distance function. If all distance weights are zero at the radius boundary, the calculation falls back to quality weights.
 
-- `calculate_spot_scores(adata, immune_score_key, neighbor_score_key="neighbor_score", neighbor_weight=0.5, output_key="combined_immune_score")
-Mixes each spot's score with its neighbor score and stores the new scores in Anndata.
+The combined score uses the chosen `neighbor_weight`:
 
-**Visualization and Summary Statistics:**
+```text
+combined score = (1 - neighbor_weight) × spot score
+               + neighbor_weight × neighbor score
+```
 
-Five visualization functions were developed in `plotting.py`by Aditi Thambala:
+If no usable neighbor score exists, the spot score is kept. Optional standardized scores are calculated per signature across spots; combined scores use the unstandardized signature scores.
 
-- `plot_marker_genes()`: This function creates spatial plots to show the expression of immune marker genes across the tissue.
-- `plot_immune_scores()`: This function creates spatial plots of the immune scores for different immune cell types across the tissue.
-- `compare_spatial_scores()`: This function compares the original immune scores and the immune scores that take into account neighboring spots.
-- `summarize_results()`:  This function calculates summary statistics and visualizes the distribution of the original and combined immune scores for each immune cell type using histograms and boxplots.
-- `plot_immune_heatmap()`: This function creates heatmaps comparing the original and combined immune scores across spatial spots, allowing us to visualize multiple immune cell signatures within each spot.
-
-Together, these functions allow users to visualize the spatial distribution of immune signatures, identify overlapping immune signatures within individual spots, and evaluate how incorporating neighboring spots affects immune scores and their spatial distribution.
-
-## Methodology
-
-Signature score: the average normalized expression of the cell type's marker genes present in the dataset.
-
-Detection fraction: the fraction of those present markers detected at a spot. It is stored separately and does not change the score.
-
-Marker coverage: if fewer than min_marker_coverage of a cell type's markers are present, its score is left missing (NaN).
-
-Combined score:
-combined = (1 - neighbor_weight) × spot score + neighbor_weight × average neighbor score
-
-If a spot has no usable neighbor score, its own score is kept.
-
-Standardization: standardize=True adds z-score columns. Combined scores are still calculated from the unstandardized scores.
+These scores describe expression patterns associated with the chosen markers. They do not by themselves establish immune cell abundance or a spot's cell composition. The default marker sets, QC thresholds, radius, and neighbor weight should be reviewed for each dataset and analysis question.
 
 ## Results
 
@@ -219,7 +234,7 @@ These results demonstrate how our package can be used to investigate the spatial
 ## AI Usage
 
 - Shaun Subbaiah:
-AI was used mainly to identify weaknesses in the functions written by Shaun. It provided a list of checks for each function and assisted with cleaning up the structure of the checks after Shaun typed them out. It also provided suggestions on improving functionality of Shaun's functions. Most significantly, the suggestion to use KDtree to find neighbors more efficiently in the find_neighbors() function, was a significant improvement to the generic looping structure. Shaun implemented the KDtree change based on guidance provided by AI. All other suggestions were minor and structural.
+AI was used mainly to identify weaknesses in the functions written by Shaun. It provided a list of checks for each function and assisted with cleaning up the structure of the checks after Shaun typed them out. It also provided suggestions on improving functionality of Shaun's functions. Most significantly, the suggestion to use KDtree to find neighbors more efficiently in the find_neighbors() function, was a significant improvement to the generic looping structure. Shaun implemented the KDtree change based on guidance provided by AI. Additionally, AI was used to devise the math behind the algorithms in the outlier detection functions but the code was written by Shaun. All other suggestions were minor and structural.
 - Aditi Thambala:
 AI was used to help construct the `plot_marker_genes()`,  `plot_immune_scores()`, and `plot_immune_heatmap()` functions. Aditi then used these functions as a foundation to develop the `compare_spatial_scores()` and `summarize_results()` functions, using AI to provide suggestions for how to code a certain part as needed.
 - Yufei Ma:
