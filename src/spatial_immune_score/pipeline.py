@@ -23,6 +23,8 @@ def run_pipeline(
     outlier_mode="lenient",
 ):
     """
+    Written By Vilasini Gopal
+    note: I wrote most of run_pipeline() myself. AI was used to suggest improvements to its structure and code clarity
     Run the complete spatial immune scoring pipeline.
 
     Inputs:

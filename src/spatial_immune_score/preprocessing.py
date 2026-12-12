@@ -11,6 +11,8 @@ def calculate_qc_metrics(adata):
 
     Outputs:
     anndata.AnnData
+
+    note: Yufei's function
     """
     result = adata.copy()
     result.var["mt"] = result.var_names.str.startswith("MT-")
@@ -28,6 +30,8 @@ def plot_histograms(adata, bins=40, show=True):
 
     Outputs:
     matplotlib.figure.Figure
+
+    note: Yufei's function
     """
     required = ("total_counts", "n_genes_by_counts")
     missing = [column for column in required if column not in adata.obs]
@@ -48,7 +52,10 @@ def plot_histograms(adata, bins=40, show=True):
 
 
 def filter_data(adata, min_counts=5000, max_counts=35000, min_cells=10):
-    """Filter low-quality spatial spots and genes using thresholds you rpovide.
+    """
+    Written by Vilasini Gopal
+
+    Filter low-quality spatial spots and genes using thresholds you rpovide.
     
     Inputs:
     adata : anndata.AnnData
@@ -58,6 +65,8 @@ def filter_data(adata, min_counts=5000, max_counts=35000, min_cells=10):
 
     Outputs:
     anndata.AnnData
+
+    note: Vilasini's function
     """
 
     # Validate filtering thresholds
@@ -105,7 +114,10 @@ def filter_data(adata, min_counts=5000, max_counts=35000, min_cells=10):
 
 
 def normalize_data(adata, target_sum=1e4):
-    """Normalize and log-transform a copy while keeping the original counts.
+    """
+    Written by Vilasini Gopal
+
+    Normalize and log-transform a copy while keeping the original counts.
 
     Inputs:
     adata : anndata.AnnData
@@ -113,6 +125,8 @@ def normalize_data(adata, target_sum=1e4):
 
     Outputs:
     anndata.AnnData
+
+    note: Vilasini's function
     """
     if target_sum is not None and target_sum <= 0:
         raise ValueError("target_sum must be positive or None")
@@ -143,6 +157,8 @@ def run_analysis(
 
     Outputs:
     anndata.AnnData
+
+    note: Yufei's function
     """
     adata = calculate_qc_metrics(load_data(source))
     if show_plots:
@@ -155,5 +171,7 @@ def run_analysis(
 
 
 def preprocess_data():
-    """Run preprocessing on the bundled example, including QC plots."""
+    """Run preprocessing on the bundled example, including QC plots.
+    note: Yufei's function
+    """
     return run_analysis("test", show_plots=True)

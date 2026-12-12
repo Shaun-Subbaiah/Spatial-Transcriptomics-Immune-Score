@@ -4,6 +4,8 @@ import scanpy as sc
 
 def create_immune_dictionary():
     """
+    Written by Vilasini Gopal
+
     Creates a dictionary containing marker genes for different immune cell types.
 
     Returns:
@@ -43,7 +45,11 @@ def create_immune_dictionary():
 
 # Written by: Shaun
 def _standardize_scores(scores):
-    """Standardize finite scores while preserving missing values."""
+    """
+    Written by Vilasini Gopal
+
+    Standardize finite scores while preserving missing values.
+    """
     standardized = np.full(scores.shape, np.nan, dtype=float)
     valid = np.isfinite(scores)
 
@@ -138,7 +144,8 @@ def calculate_immune_signature_scores(
     outlier_mode="lenient",
 ):
     """
-
+    Written by Vilasini Gopal
+    
     Calculate marker signature scores and detection fractions for each spot.
 
     Parameters:
