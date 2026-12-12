@@ -15,7 +15,8 @@ def plot_marker_genes(adata, genes=("CD3D", "MS4A1", "CD68"),
         save: Whether to save the plots. Defaults to True.
     Returns:
         The axes containing the spatial gene expression plots if show is False.
-    note: Aditi's function; used AI to generate code
+    
+    Written by: Aditi (used AI to generate code)
     """
     genes = list(genes)
 
@@ -95,7 +96,8 @@ def plot_immune_scores(adata, cell_types, show=True, save=True):
         save: Whether to save the plots. Defaults to True.
     Returns:
         A spatial plot of immune scores for each cell type.
-    note: Aditi's function; used AI to generate code
+    
+    Written by: Aditi (used AI to generate code)
     """
     # get the x and y coordinates for each spot
     x = adata.obsm["spatial"][:, 0]
@@ -157,7 +159,8 @@ def compare_spatial_scores(adata, cell_types, show=True, save=True):
         save: Whether to save the plots. Defaults to True.
     Returns:
             Spatial plots comparing the original and combined immune scores for each cell type.
-    note: Aditi's function; written by Aditi, but used previous plot_immune_scores() as basis
+    
+    Written by: Aditi
     """
     # get the x and y coordinates for each spot
     x = adata.obsm["spatial"][:, 0]
@@ -250,7 +253,8 @@ def summarize_results(adata, cell_types, show=True, save=True):
         save: Whether to save the plots and summary statistics. Defaults to True.
     Returns:
         The summary statistics for each immune cell type, and displays histograms and boxplots showing the distribution of the original and combined immune scores for each cell type.
-    note: Aditi's function; written by Aditi
+    
+    Written by: Aditi
     """
     # create list of immune score col names
     cols = []
@@ -387,7 +391,7 @@ def plot_immune_heatmap(adata, cell_types, show=True, save=True):
     Returns:
         Heatmaps comparing the original and combinded immune scores for each spatial spot.
 
-    note: Aditi's function; used AI to generate code
+    Written by: Aditi (used AI to generate code)
     """
 
     # create lists of immune score column names
