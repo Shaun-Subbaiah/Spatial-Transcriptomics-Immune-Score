@@ -14,10 +14,9 @@ We aim to develop a method for scoring immune signatures that calculates immune 
 "test": the 10x Genomics Visium Human Lymph Node sample, which can be read from a path in the repository
 
 **Your own Visium output files:**
-The out put file in a folder, which can be read from a path
+The output file in a folder, which can be read from a path
 
 # Installation
-
 
 Packages used: scanpy, squidpy, numpy, pandas, scipy, matplotlib, seaborn
 
@@ -52,9 +51,9 @@ Provides a convenient entry point to run the preprocessing pipeline by calling r
 
 The following functions were made by Vilasini Gopal in `preprocessing.py` and `scoring.py` to prepare the spatial transcriptomics data and calculate immune signature scores.
 
-- `filter_data()` 
+- `filter_data()`
 
-Performs quality control by calculating gene expression metrics and filtering low-quality spatial spots and genes based on user-defined thresholds. The function validates filtering parameters and works on a copy of the input data to preserve the original dataset.
+Performs quality control by calculating gene expression metrics and filtering low-quality spatial spots and genes based on user-defined thresholds. The function validates the filtering parameters and works on a copy of the input data to preserve the original dataset.
 
 - `normalize_data()`
 
@@ -66,12 +65,23 @@ Normalizes gene expression counts to a target sum of 10,000 per spatial spot and
 
 Creates a dictionary of marker genes for seven immune cell types: T cells, B cells, macrophages, dendritic cells, NK cells, neutrophils, and plasma cells. The function validates that marker lists are nonempty, contain no duplicates, and include valid gene names.
 
-- `calculate_immune_signature_scores()`
+- `calculate_immune_signature_scores(normalized_data, immune_dictionary, standardize=False, min_marker_coverage=0.5)`
 
-Calculates an immune signature score for each immune cell type at every spatial spot using the normalized expression of its marker genes.
-The score combines average marker expression with marker detection consistency.
+This function turns marker gene expression into one score per immune cell type for every spatial spot. Each cell type is described by a list of marker genes, and its score at a spot is the average normalized expression of those markers at that spot. A spot where the markers are strongly expressed gets a high score, and a spot where they are absent gets a score of zero.
 
-**Immune Score = Average Marker Expression × Marker Detection Consistency**
+The function begins by checking its inputs. The data must be an AnnData object, `min_marker_coverage` must be a number between 0 and 1, and `standardize` must be `True` or `False`. It then works through the dictionary one cell type at a time. For each cell type, it first checks which of the requested markers exist in the dataset. Markers that are not found are recorded and left out of the calculation, since a gene missing from the dataset cannot be measured.
+
+Next, it computes coverage, which is the number of markers present divided by the number requested. If coverage is at least `min_marker_coverage`, the score is calculated. Otherwise the score is left as NaN. For example, with the default threshold of 0.5, a cell type with six markers is scored if at least three are present, and is left unscored if only two are. This keeps a cell type from being scored on too little information.
+
+When a cell type is scored, the score at each spot is the mean of the normalized expression values of its present markers. These values come from `normalize_data()`, which gives each gene the natural log of 1 plus its share of the spot's total counts, scaled to 10,000. Each present marker contributes equally to the average.
+
+The function also calculates a detection fraction for each spot. This is the share of the present markers with expression greater than 0 at that spot. Since normalization keeps zeros as zeros, a marker is detected at a spot exactly when its raw count there is above zero. The detection fraction shows how broadly the signature is present across its markers, which helps you judge whether a high score comes from one marker or many. It is stored for reference and does not change the score.
+
+If `standardize=True`, the function also adds a z-scored version of the score. For each cell type, it subtracts the mean score across all spots and divides by the standard deviation across all spots. If every spot has the same score, the standardized values are set to 0. Missing values stay missing, and the standardized score is only added as an extra column. It does not replace the original score.
+
+For each cell type, the function adds these columns to `adata.obs`: `<cell_type>_score` holds the immune signature score, which is NaN when coverage is too low. `<cell_type>_detection_fraction` holds the fraction of present markers detected at each spot. `<cell_type>_standardized_score` holds the z-scored score and is only added when `standardize=True`.
+
+Coverage details for each cell type, including the requested markers, the present markers, the missing markers, the coverage value, and the status (`scored` or `insufficient_marker_coverage`), are stored in `adata.uns["immune_signature_scores"]`. This lets you check after the run which markers were used and why a cell type was not scored.
 
 **Spatial Analysis**
 The following functions are to consider the spatial relationship of neighbording cells by including neighbor scores in calculation. The following functions are made by Shaun Subbaiah.
@@ -128,6 +138,8 @@ AI was used mainly to identify weaknesses in the functions written by Shaun. It 
 AI was used to help construct the `plot_marker_genes()`,  `plot_immune_scores()`, and `plot_immune_heatmap()` functions. Aditi then used these functions as a foundation to develop the `compare_spatial_scores()` and `summarize_results()` functions, using AI to provide suggestions for how to code a certain part as needed.
 - Yufei Ma:
 AI was not used to construct the functions written by Yufei. Rather, the functions written refer to the scanpy tutorial while the workflow before data preprocessing is standardized due to the nature of the scanpy package and how it loads the Visium Spatial transcriptomic data into Anndata. However, AI was used in the planning stage of the project where the workflow of the entire project was determined. AI was also used to help structure, organize, and writing part of the readme file.
+- Vilasini Gopal:
+AI was used to suggest suggest improvements to the structure and code clarity of pipeline.py
 
 ## Contributors
 

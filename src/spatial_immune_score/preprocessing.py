@@ -52,7 +52,10 @@ def plot_histograms(adata, bins=40, show=True):
 
 
 def filter_data(adata, min_counts=5000, max_counts=35000, min_cells=10):
-    """Filter low-quality spatial spots and genes using thresholds you rpovide.
+    """
+    Written by Vilasini Gopal
+
+    Filter low-quality spatial spots and genes using thresholds you rpovide.
     
     Inputs:
     adata : anndata.AnnData
@@ -111,7 +114,10 @@ def filter_data(adata, min_counts=5000, max_counts=35000, min_cells=10):
 
 
 def normalize_data(adata, target_sum=1e4):
-    """Normalize and log-transform a copy while keeping the original counts.
+    """
+    Written by Vilasini Gopal
+
+    Normalize and log-transform a copy while keeping the original counts.
 
     Inputs:
     adata : anndata.AnnData
