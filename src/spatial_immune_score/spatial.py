@@ -3,8 +3,14 @@ import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
 
-
-def find_neighbors(adata, radius, spatial_key="spatial", include_self=False):
+# Written by: Shaun
+def find_neighbors(
+    adata,
+    radius,
+    spatial_key="spatial",
+    include_self=False,
+    return_distances=False,
+):
     """Find the spots within a set distance of each spot.
 
     Inputs:
@@ -18,6 +24,8 @@ def find_neighbors(adata, radius, spatial_key="spatial", include_self=False):
     """
     if not isinstance(radius, Real) or not np.isfinite(radius) or radius < 0:
         raise ValueError("radius must be a finite, non-negative number")
+    if not isinstance(return_distances, bool):
+        raise TypeError("return_distances must be True or False")
     if spatial_key not in adata.obsm:
         raise KeyError(f"Coordinates not found in adata.obsm[{spatial_key!r}]")
     if not adata.obs_names.is_unique:
@@ -33,12 +41,15 @@ def find_neighbors(adata, radius, spatial_key="spatial", include_self=False):
     if not np.isfinite(coordinates).all():
         raise ValueError("Spatial coordinates must contain only finite values")
     if adata.n_obs == 0:
+        if return_distances:
+            return {}, {}
         return {}
 
     tree = cKDTree(coordinates)
     neighbor_indices_by_spot = tree.query_ball_point(coordinates, r=float(radius))
     spot_names = adata.obs_names
     neighbors = {}
+    neighbor_distances = {}
 
     for spot_index, candidate_indices in enumerate(neighbor_indices_by_spot):
         # Save each distance so we can list neighbors from nearest to farthest.
@@ -54,24 +65,55 @@ def find_neighbors(adata, radius, spatial_key="spatial", include_self=False):
         selected_neighbors.sort()
 
         neighbor_names = []
+        spot_distances = {}
         for distance, candidate_index in selected_neighbors:
-            neighbor_names.append(spot_names[candidate_index])
+            neighbor_name = spot_names[candidate_index]
+            neighbor_names.append(neighbor_name)
+            spot_distances[neighbor_name] = distance
 
         neighbors[spot_names[spot_index]] = neighbor_names
+        neighbor_distances[spot_names[spot_index]] = spot_distances
 
+    if return_distances:
+        return neighbors, neighbor_distances
     return neighbors
 
+# Written by: Shaun
+def _tricube_distance_weight(distance, radius):
+    """Give closer neighbors more weight, tapering smoothly to zero at radius."""
+    if radius <= 0 or distance >= radius:
+        return 0.0
+    relative_distance = distance / radius
+    return (1.0 - relative_distance ** 3) ** 3
 
-def calculate_neighbor_scores(adata, neighbors, immune_score_key):
-    """Average the immune scores of each spot's neighbors.
+# Written by: Shaun
+def calculate_neighbor_scores(
+    adata,
+    neighbors,
+    immune_score_key,
+    neighbor_distances=None,
+    radius=None,
+    outlier_mode="lenient",
+    marker_confidence_key=None,
+    return_diagnostics=False,
+):
+    """Calculate neighbor scores using outlier, confidence, and distance weights.
 
     Inputs:
     adata : anndata.AnnData
     neighbors : dict[str, list[str]]
     immune_score_key : str
+    neighbor_distances : dict[str, dict[str, float]] | None
+        Distances returned by ``find_neighbors(return_distances=True)``.
+    radius : int | float | None
+        Radius used to build the neighbor map; required with distances.
 
     Outputs:
-    pandas.Series
+    pandas.Series, or (scores, flags, counts, diagnostics) when
+    return_diagnostics=True. The input AnnData is not modified.
+
+    outlier_mode controls strict exclusion or lenient downweighting.
+    marker_confidence_key optionally names a confidence column for lenient mode.
     """
     if immune_score_key not in adata.obs:
         raise KeyError(f"Immune score column {immune_score_key!r} not found in adata.obs")
@@ -80,6 +122,11 @@ def calculate_neighbor_scores(adata, neighbors, immune_score_key):
         raise ValueError("adata.obs_names must be unique to identify spots")
     if not isinstance(neighbors, dict):
         raise TypeError("neighbors must be the mapping returned by find_neighbors")
+    if (neighbor_distances is None) != (radius is None):
+        raise ValueError("neighbor_distances and radius must be provided together")
+    if neighbor_distances is not None:
+        if not isinstance(radius, Real) or not np.isfinite(radius) or radius < 0:
+            raise ValueError("radius must be finite and non-negative when using distance weights")
 
     unknown_spots = set(neighbors).difference(adata.obs_names)
     if unknown_spots:
@@ -87,36 +134,174 @@ def calculate_neighbor_scores(adata, neighbors, immune_score_key):
             f"Neighbor mapping contains unknown spot names: {list(unknown_spots)[:5]}"
         )
 
-    neighbor_scores = pd.Series(
-        np.nan,
-        index=adata.obs_names,
-        dtype=float,
-        name="neighbor_score",
+    # Validate all names before the helper inspects neighbors of candidates.
+    for names in neighbors.values():
+        if set(names).difference(adata.obs_names):
+            raise ValueError("Neighbor mapping contains unknown neighbor names")
+    if marker_confidence_key is not None and marker_confidence_key not in adata.obs:
+        raise KeyError(f"Marker confidence column {marker_confidence_key!r} not found")
+
+    flags, counts, diagnostics = _identify_score_outliers(
+        adata, neighbors, immune_score_key, outlier_mode=outlier_mode
     )
+    confidence = None
+    if marker_confidence_key is not None:
+        confidence = pd.to_numeric(
+            adata.obs[marker_confidence_key], errors="coerce"
+        ).fillna(0.0).clip(0.0, 1.0)
+
+    neighbor_scores = pd.Series(np.nan, index=adata.obs_names, name="neighbor_score")
+    for spot_name in adata.obs_names:
+        values = []
+        weights = []
+        quality_weights = []
+        for neighbor_name in neighbors.get(spot_name, []):
+            value = float(scores.loc[neighbor_name])
+            if not np.isfinite(value):
+                continue
+            decision = diagnostics[str(spot_name)].get(str(neighbor_name))
+            quality = 1.0
+            if decision is not None:
+                quality = decision["outlier_weight"]
+            if confidence is not None and outlier_mode == "lenient":
+                quality *= float(confidence.loc[neighbor_name])
+            distance_weight = 1.0
+            if neighbor_distances is not None:
+                distance = float(neighbor_distances[spot_name][neighbor_name])
+                if not np.isfinite(distance) or distance < 0 or distance > radius:
+                    raise ValueError("Neighbor distances must be finite and within the radius")
+                distance_weight = _tricube_distance_weight(distance, radius)
+            weight = quality * distance_weight
+            if decision is not None:
+                decision["quality_weight"] = quality
+                decision["distance_weight"] = distance_weight
+                decision["weight"] = weight
+            values.append(value)
+            weights.append(weight)
+            quality_weights.append(quality)
+
+        # Boundary-only neighborhoods retain quality weighting. Exclusions stay zero.
+        if sum(weights) == 0:
+            weights = quality_weights
+        if sum(weights) > 0:
+            neighbor_scores.loc[spot_name] = float(np.average(values, weights=weights))
+
+    if return_diagnostics:
+        return neighbor_scores, flags, counts, diagnostics
+    return neighbor_scores
+
+# Written by: Shaun
+def _identify_score_outliers(
+    adata,
+    neighbors,
+    immune_score_key,
+    outlier_mode="lenient",
+    threshold=3.5,
+    min_local_neighbors=4,
+    min_support_neighbors=3,
+):
+    """Identify outliers and return flags, counts, and weight adjustments.
+
+    Candidate scores are compared with the median and MAD of the target spot's
+    neighborhood. A candidate is spatially supported when its own neighbors
+    have a similar median score. This uses the existing neighbor mapping, so
+    no second KD tree is needed.
+    """
+    if outlier_mode not in {"strict", "lenient"}:
+        raise ValueError("outlier_mode must be 'strict' or 'lenient'")
+    if immune_score_key not in adata.obs:
+        raise KeyError(f"Immune score column {immune_score_key!r} not found in adata.obs")
+    scores = pd.to_numeric(adata.obs[immune_score_key], errors="coerce").astype(float)
+    outlier_count = pd.Series(0, index=adata.obs_names, dtype=int)
+    outlier_flag = pd.Series(False, index=adata.obs_names, dtype=bool)
+    diagnostics = {}
 
     for spot_name in adata.obs_names:
         neighbor_names = neighbors.get(spot_name, [])
-        unknown_neighbors = set(neighbor_names).difference(adata.obs_names)
-        if unknown_neighbors:
-            raise ValueError(
-                f"Neighbors for {spot_name!r} contain unknown spots: "
-                f"{list(unknown_neighbors)[:5]}"
-            )
+        usable_names = [
+            name for name in neighbor_names if np.isfinite(scores.loc[name])
+        ]
+        values = np.asarray([scores.loc[name] for name in usable_names], dtype=float)
+        center = float(np.median(values)) if len(values) else np.nan
+        local_scale = 0.0
+        if len(values):
+            local_scale = 1.4826 * float(np.median(np.abs(values - center)))
+            if local_scale <= 0:
+                first_quartile, third_quartile = np.percentile(values, [25, 75])
+                local_scale = (third_quartile - first_quartile) / 1.349
+        spot_diagnostics = {}
 
-        score_total = 0.0
-        score_count = 0
-        for neighbor_name in neighbor_names:
-            score = float(scores.loc[neighbor_name])
-            if np.isfinite(score):
-                score_total += score
-                score_count += 1
+        for neighbor_name, value in zip(usable_names, values):
+            is_candidate = False
+            if len(values) >= min_local_neighbors:
+                if local_scale > 0:
+                    is_candidate = abs(value - center) / local_scale > threshold
+                else:
+                    # If most values are identical, MAD and IQR can both be
+                    # zero. Flag only a single deviation that dominates the rest.
+                    deviations = np.sort(np.abs(values - center))
+                    largest = deviations[-1]
+                    second_largest = deviations[-2]
+                    is_candidate = (
+                        largest > 0
+                        and largest > threshold * second_largest
+                        and np.isclose(abs(value - center), largest)
+                    )
 
-        if score_count > 0:
-            neighbor_scores.loc[spot_name] = score_total / score_count
+            action = "keep"
+            support_status = "not_applicable"
+            quality_weight = 1.0
 
-    return neighbor_scores
+            if is_candidate:
+                outlier_flag.loc[neighbor_name] = True
+                peers = [
+                    name for name in neighbors.get(neighbor_name, [])
+                    if name != neighbor_name and np.isfinite(scores.loc[name])
+                ]
+                if len(peers) < min_support_neighbors:
+                    support_status = "insufficient_neighbors"
+                    if outlier_mode == "strict":
+                        action = "exclude"
+                    else:
+                        action = "keep_uncertain"
+                else:
+                    peer_values = np.asarray([scores.loc[name] for name in peers], dtype=float)
+                    peer_center = float(np.median(peer_values))
+                    peer_scale = 1.4826 * float(
+                        np.median(np.abs(peer_values - peer_center))
+                    )
+                    if peer_scale <= 0:
+                        if np.isclose(value, peer_center):
+                            support_status = "supported"
+                        else:
+                            support_status = "isolated"
+                            action = "downweight" if outlier_mode == "lenient" else "exclude"
+                            if outlier_mode == "lenient":
+                                quality_weight = 0.25
+                    elif abs(value - peer_center) / peer_scale <= threshold:
+                        support_status = "supported"
+                    else:
+                        support_status = "isolated"
+                        action = "downweight" if outlier_mode == "lenient" else "exclude"
+                        if outlier_mode == "lenient":
+                            quality_weight = 0.25
 
+            if action == "exclude":
+                quality_weight = 0.0
+            if is_candidate:
+                outlier_count.loc[spot_name] += 1
+                spot_diagnostics[str(neighbor_name)] = {
+                    "score": float(value),
+                    "support": support_status,
+                    "action": action,
+                    "outlier_weight": float(quality_weight),
+                }
 
+        diagnostics[str(spot_name)] = spot_diagnostics
+
+    return outlier_flag, outlier_count, diagnostics
+
+# Written by: Shaun
 def calculate_spot_scores(
     adata,
     immune_score_key,
@@ -159,6 +344,12 @@ def calculate_spot_scores(
         neighbor_score = neighbor_scores.loc[spot_name]
 
         # If there is no usable neighborhood average, preserve the own score.
+        if neighbor_weight == 0:
+            continue
+        if neighbor_weight == 1:
+            if np.isfinite(neighbor_score):
+                combined_scores.loc[spot_name] = neighbor_score
+            continue
         if np.isfinite(neighbor_score):
             combined_scores.loc[spot_name] = (
                 own_weight * own_score

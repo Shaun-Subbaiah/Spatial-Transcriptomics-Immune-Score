@@ -20,6 +20,7 @@ def run_pipeline(
     neighbor_weight=0.5,
     standardize=False,
     min_marker_coverage=0.5,
+    outlier_mode="lenient",
 ):
     """
     Written By Vilasini Gopal
@@ -36,6 +37,8 @@ def run_pipeline(
         neighbor_weight: Weight assigned to the neighbor score.
         standardize: Whether to calculate standardized signature scores.
         min_marker_coverage: Minimum marker coverage required for scoring.
+        outlier_mode: "strict" excludes flagged outliers; "lenient" keeps uncertain
+            spots and uses marker confidence when averaging neighbors.
 
     Returns:
         AnnData object containing signature, neighbor, and combined scores.
@@ -60,17 +63,28 @@ def run_pipeline(
         immune_dictionary,
         standardize=standardize,
         min_marker_coverage=min_marker_coverage,
+        outlier_mode=outlier_mode,
     )
 
     # 4. Calculate spatial neighbors for each spot.
-    neighbors = find_neighbors(
+    neighbors, neighbor_distances = find_neighbors(
         adata,
         radius=radius,
         include_self=False,
+        return_distances=True,
     )
 
-    # Save the neighbor mapping in the AnnData object.
+    # Save the neighbor map and distances used for the spatial score.
     adata.uns["spatial_neighbors"] = neighbors
+    adata.uns["spatial_neighbor_distances"] = neighbor_distances
+    adata.uns["spatial_neighbor_weighting"] = {
+        "method": "tricube",
+        "radius": float(radius),
+    }
+    adata.uns["outlier_diagnostics"] = {
+        "mode": outlier_mode,
+        "signatures": {},
+    }
 
     # 5. Calculate neighbor and combined scores for each signature.
     for cell_type in immune_dictionary:
@@ -79,14 +93,30 @@ def run_pipeline(
         neighbor_score_key = f"{cell_type}_neighbor_score"
         combined_score_key = f"{cell_type}_combined_score"
 
-        # Average the original scores of neighboring spots.
-        neighbor_scores = calculate_neighbor_scores(
+        # Filter or downweight spatial outliers using the existing neighbor map.
+        neighbor_scores, outlier_flags, outlier_counts, diagnostics = calculate_neighbor_scores(
             adata,
             neighbors,
             immune_score_key=immune_score_key,
+            outlier_mode=outlier_mode,
+            marker_confidence_key=f"{cell_type}_marker_confidence",
+            neighbor_distances=neighbor_distances,
+            radius=radius,
+            return_diagnostics=True,
         )
 
         adata.obs[neighbor_score_key] = neighbor_scores
+        adata.obs[f"{cell_type}_neighbor_outlier"] = outlier_flags
+        adata.obs[f"{cell_type}_neighbor_outlier_count"] = outlier_counts
+        adata.uns["outlier_diagnostics"]["signatures"][cell_type] = {
+            "flagged_spots": [str(name) for name in outlier_flags.index[outlier_flags]],
+            "flagged_neighbor_counts": {
+                str(name): int(count)
+                for name, count in outlier_counts.items()
+                if count > 0
+            },
+            "decisions_by_spot": diagnostics,
+        }
 
         # Combine each spot's score with its neighbor score.
         adata = calculate_spot_scores(

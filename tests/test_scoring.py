@@ -69,6 +69,18 @@ def test_find_neighbors_uses_radius_and_excludes_each_spot(small_adata):
     assert neighbors == {"A": ["B"], "B": ["A"], "C": []}
 
 
+def test_find_neighbors_can_return_distances(small_adata):
+    small_adata.obsm["spatial"] = np.array([[0.0, 0.0], [0.5, 0.0], [1.0, 0.0]])
+    small_adata.obs_names = ["A", "B", "C"]
+
+    neighbors, distances = find_neighbors(
+        small_adata, radius=1.0, return_distances=True
+    )
+
+    assert neighbors["A"] == ["B", "C"]
+    assert distances["A"] == {"B": pytest.approx(0.5), "C": pytest.approx(1.0)}
+
+
 def test_neighbor_scores_and_combined_scores_use_neighbor_average():
     # Spots without neighbors keep their own score; nearby spots get the weighted blend.
     adata = AnnData(X=np.zeros((3, 1)), obs={"immune_score": [2.0, 4.0, 10.0]})
@@ -84,6 +96,46 @@ def test_neighbor_scores_and_combined_scores_use_neighbor_average():
 
     np.testing.assert_allclose(result.obs["combined_immune_score"], [3.0, 5.0, 10.0])
     assert "combined_immune_score" not in adata.obs
+
+
+def test_neighbor_scores_weight_close_spots_more_than_distant_spots():
+    adata = AnnData(X=np.zeros((3, 1)), obs={"immune_score": [0.0, 10.0, 0.0]})
+    adata.obs_names = ["A", "B", "C"]
+    neighbors = {"A": ["B", "C"], "B": ["A"], "C": ["A"]}
+    distances = {
+        "A": {"B": 0.5, "C": 0.9},
+        "B": {"A": 0.5},
+        "C": {"A": 0.9},
+    }
+
+    result = calculate_neighbor_scores(
+        adata,
+        neighbors,
+        "immune_score",
+        neighbor_distances=distances,
+        radius=1.0,
+    )
+
+    close_weight = (1.0 - 0.5 ** 3) ** 3
+    distant_weight = (1.0 - 0.9 ** 3) ** 3
+    expected = (10.0 * close_weight) / (close_weight + distant_weight)
+    assert result.loc["A"] == pytest.approx(expected)
+    assert result.loc["A"] > 9.0
+
+
+def test_distance_weighting_falls_back_for_neighbor_at_radius():
+    adata = AnnData(X=np.zeros((2, 1)), obs={"immune_score": [2.0, 8.0]})
+    adata.obs_names = ["A", "B"]
+
+    result = calculate_neighbor_scores(
+        adata,
+        {"A": ["B"], "B": ["A"]},
+        "immune_score",
+        neighbor_distances={"A": {"B": 1.0}, "B": {"A": 1.0}},
+        radius=1.0,
+    )
+
+    assert result.loc["A"] == 8.0
 
 
 def test_normalize_data_preserves_counts_and_returns_a_copy():
@@ -112,3 +164,40 @@ def test_summary_handles_signatures_with_no_finite_scores():
 
     assert statistics.loc["count", "Example_score"] == 0
     assert statistics.loc["count", "Example_combined_score"] == 0
+
+
+def test_small_panel_qc():
+    from spatial_immune_score.preprocessing import calculate_qc_metrics
+    result = calculate_qc_metrics(AnnData(np.ones((2, 4))))
+    assert "total_counts" in result.obs
+
+
+def test_neighbor_only_blend_handles_missing_own_score():
+    adata = AnnData(np.ones((1, 1)), obs={"score": [np.nan], "neighbor_score": [5.]})
+    result = calculate_spot_scores(adata, "score", neighbor_weight=1)
+    assert result.obs["combined_immune_score"].iloc[0] == 5.
+
+
+def test_custom_signature_rejects_duplicates():
+    adata = AnnData(np.array([[1., 10.]]))
+    adata.var_names = ["A", "B"]
+    with pytest.raises(ValueError, match="Duplicate"):
+        calculate_immune_signature_scores(adata, {"Example": ["A", "A", "B"]})
+
+
+def test_strict_scoring_preserves_unfiltered_mean():
+    adata = AnnData(np.array([[0., 0., 0., 10.]]))
+    adata.var_names = list("ABCD")
+    result = calculate_immune_signature_scores(adata, {"Example": list("ABCD")}, outlier_mode="strict")
+    assert result.obs["Example_raw_score"].iloc[0] == 2.5
+    assert result.obs["Example_score"].iloc[0] == 0.
+    result.obs["Example_combined_score"] = 0.
+    summary = summarize_results(result, ["Example"], show=False, save=False)
+    assert summary.loc["mean", "Example_raw_score"] == 2.5
+
+
+def test_summary_excludes_infinite_scores():
+    adata = AnnData(np.ones((2, 1)), obs={"Example_score": [1., np.inf], "Example_combined_score": [1., 2.]})
+    summary = summarize_results(adata, ["Example"], show=False, save=False)
+    assert summary.loc["count", "Example_score"] == 1
+    assert summary.loc["mean", "Example_score"] == 1
