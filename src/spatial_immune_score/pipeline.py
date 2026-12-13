@@ -23,10 +23,6 @@ def run_pipeline(
     outlier_mode="lenient",
 ):
     """
-    Written By Vilasini Gopal
-    note: I wrote most of run_pipeline() myself. AI was used to suggest improvements to its structure and code clarity
-    Run the complete spatial immune scoring pipeline.
-
     Inputs:
         source: Visium directory path, or "test" for bundled sample data.
         radius: Maximum spatial distance for neighboring spots.
@@ -42,9 +38,13 @@ def run_pipeline(
 
     Returns:
         AnnData object containing signature, neighbor, and combined scores.
+
+    Written by: Vilasini
+    Note: I wrote most of run_pipeline() myself. AI was used to suggest improvements to its structure and code clarity
+    Run the complete spatial immune scoring pipeline.
     """
 
-    # 1. Load and preprocess the Visium data.
+    # Load and preprocess the Visium data.
     adata = run_analysis(
         source=source,
         min_counts=min_counts,
@@ -54,10 +54,10 @@ def run_pipeline(
         show_plots=False,
     )
 
-    # 2. Create the immune marker dictionary.
+    # Create the immune marker dictionary.
     immune_dictionary = create_immune_dictionary()
 
-    # 3. Calculate the original immune signature scores.
+    # Calculate the original immune signature scores.
     adata = calculate_immune_signature_scores(
         adata,
         immune_dictionary,
@@ -66,7 +66,7 @@ def run_pipeline(
         outlier_mode=outlier_mode,
     )
 
-    # 4. Calculate spatial neighbors for each spot.
+    # Calculate spatial neighbors for each spot.
     neighbors, neighbor_distances = find_neighbors(
         adata,
         radius=radius,
@@ -86,7 +86,7 @@ def run_pipeline(
         "signatures": {},
     }
 
-    # 5. Calculate neighbor and combined scores for each signature.
+    # Calculate neighbor and combined scores for each signature.
     for cell_type in immune_dictionary:
 
         immune_score_key = f"{cell_type}_score"
@@ -127,5 +127,5 @@ def run_pipeline(
             output_key=combined_score_key,
         )
 
-    # 6. Return the finalized AnnData object.
+    # Return the finalized AnnData object.
     return adata

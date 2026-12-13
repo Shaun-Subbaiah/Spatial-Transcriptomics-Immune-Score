@@ -4,8 +4,6 @@ import scanpy as sc
 
 def create_immune_dictionary():
     """
-    Written by Vilasini Gopal
-
     Creates a dictionary containing marker genes for different immune cell types.
 
     Returns:
@@ -14,6 +12,8 @@ def create_immune_dictionary():
     
     This gives us a reference list of genes that can help identify 
     different immune cell populations in the lymph node tissue
+
+    Written by: Vilasini
     """
 
     immune_dictionary = {
@@ -43,19 +43,21 @@ def create_immune_dictionary():
         
     return immune_dictionary
 
-# Written by: Shaun
+
 def _standardize_scores(scores):
     """
-    Written by Vilasini Gopal
-
     Standardize finite scores while preserving missing values.
+
+    Written by: Yufei
     """
+    # Leave missing scores missing, and use only finite spots for the z-score.
     standardized = np.full(scores.shape, np.nan, dtype=float)
     valid = np.isfinite(scores)
 
     if valid.any():
         mean = scores[valid].mean()
         standard_deviation = scores[valid].std()
+        # Identical scores have no spread, so give those spots a zero z-score.
         if standard_deviation == 0:
             standardized[valid] = 0.0
         else:
@@ -63,9 +65,14 @@ def _standardize_scores(scores):
 
     return standardized
 
-# Written by: Shaun
+
 def _score_marker_outliers(expression, threshold=3.5):
-    """Flag at most one extreme marker value per spot, conservatively."""
+    """
+    Flag at most one extreme marker value per spot, conservatively.
+    
+    Written by: Shaun
+    """
+    # Build a spot-by-marker mask; a True entry marks a value to exclude in strict mode.
     outlier_mask = np.zeros(expression.shape, dtype=bool)
 
     for spot_index, marker_values in enumerate(expression):
@@ -75,9 +82,11 @@ def _score_marker_outliers(expression, threshold=3.5):
         if len(values) < 4:
             continue
 
+        # Compare each marker with this spot's median using a robust spread estimate.
         center = np.median(values)
         deviations = np.abs(values - center)
         scale = 1.4826 * np.median(deviations)
+        # Try the interquartile range when the median deviation has no spread.
         if scale == 0:
             first_quartile, third_quartile = np.percentile(values, [25, 75])
             scale = (third_quartile - first_quartile) / 1.349
@@ -93,6 +102,7 @@ def _score_marker_outliers(expression, threshold=3.5):
                 outlier_mask[spot_index, original_index] = True
             continue
 
+        # Flag only the most extreme marker, if it clears the threshold.
         robust_scores = deviations / scale
         candidate_index = int(np.argmax(robust_scores))
         if robust_scores[candidate_index] > threshold:
@@ -101,9 +111,14 @@ def _score_marker_outliers(expression, threshold=3.5):
 
     return outlier_mask
 
-# Written by: Shaun
+
 def _marker_confidence(expression):
-    """Score how sensitive each spot's marker mean is to one marker."""
+    """
+    Score how sensitive each spot's marker mean is to one marker.
+    
+    Written by: Shaun
+    """
+    # First get each spot's mean from its finite marker values.
     confidence = np.zeros(expression.shape[0], dtype=float)
     row_means = np.full(expression.shape[0], np.nan, dtype=float)
     for spot_index, marker_values in enumerate(expression):
@@ -114,6 +129,7 @@ def _marker_confidence(expression):
     valid_scores = row_means[np.isfinite(row_means)]
     if len(valid_scores) == 0:
         return confidence
+    # Use the spread across spots to put marker sensitivity on a common scale.
     center = np.median(valid_scores)
     scale = 1.4826 * np.median(np.abs(valid_scores - center))
     if scale <= 0:
@@ -121,6 +137,7 @@ def _marker_confidence(expression):
     if scale <= 0:
         scale = 1.0
 
+    # See how much each spot's mean can move when one marker is left out.
     for spot_index, marker_values in enumerate(expression):
         values = marker_values[np.isfinite(marker_values)]
         if len(values) == 0:
@@ -131,6 +148,7 @@ def _marker_confidence(expression):
         else:
             leave_one_out = (values.sum() - values) / (len(values) - 1)
             sensitivity = float(np.max(np.abs(leave_one_out - full_score)))
+        # A more sensitive mean gets lower confidence during neighbor averaging.
         confidence[spot_index] = 1.0 / (1.0 + sensitivity / scale)
 
     return confidence
@@ -144,8 +162,6 @@ def calculate_immune_signature_scores(
     outlier_mode="lenient",
 ):
     """
-    Written by Vilasini Gopal
-    
     Calculate marker signature scores and detection fractions for each spot.
 
     Parameters:
@@ -159,6 +175,8 @@ def calculate_immune_signature_scores(
     Returns:
         AnnData object with signature scores and detection fractions in .obs.
         Marker coverage and the markers used are stored in .uns.
+
+    Written by: Vilasini
     """
 
     if not isinstance(normalized_data, sc.AnnData):
@@ -172,6 +190,7 @@ def calculate_immune_signature_scores(
     if outlier_mode not in {"strict", "lenient"}:
         raise ValueError("outlier_mode must be 'strict' or 'lenient'")
 
+    # Work on a copy and collect a summary for each requested immune signature.
     scored_data = normalized_data.copy()
     signature_metadata = {}
     marker_outlier_metadata = {}
@@ -192,6 +211,7 @@ def calculate_immune_signature_scores(
         coverage = len(present_genes) / len(genes)
         has_sufficient_coverage = bool(present_genes) and coverage >= min_marker_coverage
 
+        # Start with missing scores; the coverage check below decides which can be filled.
         score_column = f"{cell_type}_score"
         detection_column = f"{cell_type}_detection_fraction"
         confidence_column = f"{cell_type}_marker_confidence"
@@ -215,6 +235,7 @@ def calculate_immune_signature_scores(
 
             # Only report a score when enough requested markers are available.
             if has_sufficient_coverage:
+                # Keep the original mean alongside the selected outlier treatment.
                 raw_scores = expression.mean(axis=1)
                 marker_outlier_mask = _score_marker_outliers(expression)
                 if outlier_mode == "strict":
@@ -239,6 +260,7 @@ def calculate_immune_signature_scores(
         if standardize:
             scored_data.obs[f"{cell_type}_standardized_score"] = _standardize_scores(scores)
 
+        # Record what went into the score and which markers were flagged by spot.
         signature_metadata[cell_type] = {
             "requested_markers": list(genes),
             "present_markers": present_genes,
@@ -258,6 +280,7 @@ def calculate_immune_signature_scores(
             if marker_outlier_mask[spot_index].any()
         }
 
+    # Store the per-signature details with the scored data for later inspection.
     scored_data.uns["immune_signature_scores"] = {
         "standardized": standardize,
         "standardization": "per-signature z-score across spots" if standardize else None,

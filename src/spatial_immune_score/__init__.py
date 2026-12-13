@@ -1,4 +1,3 @@
-"""Spatial transcriptomics immune signature analysis package."""
 
 from .data import DEFAULT_DATA_DIR, load_data
 from .plotting import (
